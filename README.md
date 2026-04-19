@@ -1,30 +1,15 @@
-# Mine Safety Dashboard
+# Prediction API Scaffold
 
-Open-source mine safety monitoring dashboard built with React, Vite, MQTT, and a FastAPI prediction API.
+This backend is a starter FastAPI service for the frontend prediction integration already wired in the dashboard.
 
-## What this repo includes
+## What it does
 
-- A Vite + React frontend in the repo root
-- A FastAPI backend in `backend/`
-- Realtime MQTT telemetry support
-- Prediction API integration for safety forecasting
+- Exposes `POST /api/v1/predictions`
+- Accepts the same payload shape the frontend sends from `src/utils/predictionService.js`
+- Returns the same response shape the UI expects in `AIPredictionPanel`
+- Uses a placeholder predictor so you can stand up the API before the trained model is ready
 
-## Open source
-
-This project is licensed under the MIT License. See [LICENSE](./LICENSE).
-
-## Local development
-
-### Frontend
-
-```bash
-npm install
-npm run dev
-```
-
-Create a `.env` file from `.env.example` if you need to override defaults.
-
-### Backend
+## Run locally
 
 ```bash
 cd backend
@@ -34,57 +19,76 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
-## Environment variables
-
-Frontend variables:
+Then set the frontend env:
 
 ```env
-VITE_MQTT_BROKER_URL=wss://broker.hivemq.com:8884/mqtt
-VITE_MQTT_TOPIC=mine/safety
-VITE_WOKWI_PROJECT_URL=https://wokwi.com/projects/457809281207767041
 VITE_PREDICTION_API_URL=http://127.0.0.1:8000/api/v1/predictions
 VITE_PREDICTION_SITE_ID=mine-site-01
 VITE_PREDICTION_API_KEY=
 ```
 
-## Deployment
+## API contract
 
-Recommended hosting:
+Request body:
 
-- Frontend: Vercel
-- Backend: Render
-
-### Deploy the backend on Render
-
-1. Push this repo to GitHub.
-2. In Render, create a new Web Service from the repo.
-3. Set the Root Directory to `backend`.
-4. Use the included `render.yaml` or configure:
-
-```text
-Build Command: pip install -r requirements.txt
-Start Command: uvicorn app.main:app --host 0.0.0.0 --port 10000
+```json
+{
+  "siteId": "mine-site-01",
+  "futureSeconds": 600,
+  "thresholds": {
+    "gas": 400,
+    "temperature": 50,
+    "humidity": 85,
+    "pressure": 1100,
+    "vibration": 1.2
+  },
+  "currentReading": {
+    "timestamp": "2026-04-18T09:00:00Z",
+    "gas": 320,
+    "temp": 38.4,
+    "hum": 74,
+    "pressure": 1008,
+    "vibration": 0.42,
+    "flame": 0,
+    "alert": false,
+    "fan": 0
+  },
+  "previousReading": {
+    "timestamp": "2026-04-18T08:59:30Z",
+    "gas": 315,
+    "temp": 38.1,
+    "hum": 73,
+    "pressure": 1008,
+    "vibration": 0.39,
+    "flame": 0,
+    "alert": false,
+    "fan": 0
+  },
+  "history": []
+}
 ```
 
-5. After deployment, copy the backend URL.
+Response highlights:
 
-### Deploy the frontend on Vercel
+- `level`: `safe`, `warning`, or `critical`
+- `message`: operator-facing alert text
+- `safetyScore`: 0-100 composite score
+- `gas`, `temperature`, `humidity`, `pressure`, `vibration`: per-metric forecast blocks
+- `source`: should stay `"api"` in production responses
 
-1. Import the GitHub repo into Vercel.
-2. Framework preset: `Vite`
-3. Build command: `npm run build`
-4. Output directory: `dist`
-5. Add the frontend environment variables in Vercel.
-6. Set `VITE_PREDICTION_API_URL` to your deployed Render backend URL:
+## Where to replace the placeholder model
 
-```env
-VITE_PREDICTION_API_URL=https://your-render-service.onrender.com/api/v1/predictions
-```
+Update `backend/app/model.py`:
 
-7. Deploy.
+- Swap `build_metric_prediction(...)` with calls to your trained model
+- Load serialized artifacts from disk or a model registry
+- Add site-specific features such as ventilation state, shaft ID, maintenance flags, and shift metadata
+- Replace the placeholder diagnostics with real validation metrics from your held-out evaluation set
 
-## Notes
+## Recommended production evolution
 
-- Deploying the app does not automatically publish the source code. This repo is open source because it now includes an MIT license and can be shared publicly.
-- The MQTT broker URL can stay public for demos, but for production you may want a private broker and authentication.
-- The backend currently allows all CORS origins. Tighten that for production if needed.
+1. Add authentication and per-site access control.
+2. Load a trained model artifact at startup.
+3. Add structured logging for requests, latency, and model version.
+4. Return `modelVersion` and `siteId` in the response.
+5. Add offline validation and drift monitoring before automatic retraining.
